@@ -1,12 +1,15 @@
 import flask
 import os
 import jwt
-import datetime
+from datetime import datetime, timezone, timedelta
 from flask import request, make_response, jsonify
 from . import db_session
 from .users import User
 from .errors import api_error
 import uuid
+from dotenv import load_dotenv
+
+load_dotenv()
 
 blueprint = flask.Blueprint(
     'frod_api',
@@ -17,10 +20,11 @@ config = os.getenv('RANDOM_SECRET')
 
 
 def generate_token(id):
+    now = datetime.now(timezone.utc)
     payload = {
         'sub': str(id),
-        'exp': datetime.datetime.now() + datetime.timedelta(hours=1),
-        'iat': datetime.datetime.now()
+        'exp': now + timedelta(hours=1),
+        'iat': now
     }
     return jwt.encode(payload=payload, key=config, algorithm='HS256')
 
@@ -30,36 +34,19 @@ def create_user(json, data, outputtoken=True):
     d = data
     path = "/api/v1/auth/register"
     try:
-        details = []
+        r = 0
         if "login" not in j.keys():
-            details.append({
-                "field": "fullName",
-                "issue": 'must be',
-                "rejectedValue": None
-            })
+            r = 1
         if "password" not in j.keys():
-            details.append(details.append({
-                "field": "password",
-                "issue": 'must be',
-                "rejectedValue": None
-            }))
-        if details:
+            r = 1
+        if r:
             return api_error("VALIDATION_FAILED", "Некоторые поля не прошли валидацию", data, path, 422)
         user_password = j["password"]
-        user_login = j["fullName"]
-        details = []
+        user_login = j["login"]
         if len(user_login) < 2 or len(user_login) > 200:
-            details.append({
-                "field": "fullName",
-                "issue": 'len must be >= 2 and <= 200',
-                "rejectedValue": user_login
-            })
+            r = 1
         if len(user_password) < 8 or len(user_password) > 72:
-            details.append({
-                "field": "password",
-                "issue": 'must be >= 8 and <= 72',
-                "rejectedValue": "user_password"
-            })
+            r = 1
         r1 = 0
         r2 = 0
         for s in str(user_password):
@@ -70,12 +57,8 @@ def create_user(json, data, outputtoken=True):
             if s in "0123456789":
                 r2 = 1
         if r1 == 0 or r2 == 0:
-            details.append({
-                "field": "password",
-                "issue": 'must nums and letters',
-                "rejectedValue": "user_password"
-            })
-        if details:
+            r = 1
+        if r:
             return api_error("VALIDATION_FAILED", "Некоторые поля не прошли валидацию", data, path, 422)
         user = User()
         user.login = user_login
@@ -85,6 +68,7 @@ def create_user(json, data, outputtoken=True):
         for x in db_sess.query(User):
             if x.login == user_login:
                 users.append(x)
+                break
         if users:
             db_sess.close()
             return api_error("LOGIN_ALREADY_EXISTS", "Пользователь с таким логином уже существует", d, path, 409)
@@ -117,11 +101,76 @@ def create_user(json, data, outputtoken=True):
 def ping():
     return make_response(jsonify({"status": "ok"}), 200)
 
+
 @blueprint.route('/api/v1/auth/register', methods=['POST'])
 def register():
-    d = datetime.datetime.now()
+    d = datetime.now()
     try:
         j = request.json
     except Exception:
         return api_error("BAD_REQUEST", "Невалидный JSON", d, "/api/v1/auth/register", 400)
     return create_user(j, d)
+
+
+@blueprint.route('/api/v1/auth/login', methods=['POST'])
+def login():
+    d = datetime.now()
+    try:
+        j = request.json
+    except Exception:
+        return api_error("BAD_REQUEST", "Невалидный JSON", d, "/api/v1/auth/login", 400)
+    try:
+        r = 0
+        if "login" not in j.keys():
+            r = 1
+        if "password" not in j.keys():
+            r = 1
+        if r:
+            return api_error("VALIDATION_FAILED", "Некоторые поля не прошли валидацию", d, "/api/v1/auth/login", 422)
+        db_sess = db_session.create_session()
+        if not list(db_sess.query(User).filter(User.login == j["login"])):
+            db_sess.close()
+            return api_error("UNAUTHORIZED", "Неверный login", d, "/api/v1/auth/login", 401)
+        user = db_sess.query(User).filter(User.login == j["login"]).first()
+        db_sess.close()
+        if not user.check_password(j["password"]):
+            return api_error("UNAUTHORIZED", "Неверный пароль", d, "/api/v1/auth/login", 401)
+        if user.is_admin:
+            role = "ADMIN"
+        else:
+            role = "USER"
+        return make_response(jsonify({
+            "accessToken": generate_token(user.id),
+            "expiresIn": 3600,
+            "user": {
+                "id": user.id,
+                "login": user.login,
+                "role": role,
+                "createdAt": user.date.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "updatedAt": user.updated.strftime("%Y-%m-%dT%H:%M:%SZ")
+            }
+        }
+        ), 200)
+    except Exception:
+        return api_error("BAD_REQUEST", "Невалидный JSON", d, "/api/v1/auth/login", 400)
+
+
+@blueprint.route('/api/v1/users/get')
+def get_all_users():
+    d = datetime.now()
+#    try:
+    token = request.headers["Authorisation"]
+    data = jwt.decode(jwt=str(token), key=str(config), algorithms=["HS256", "RS256"])
+    us_id = int(data["sub"])
+    db_sess = db_session.create_session()
+    cusr = db_sess.query(User).filter(User.id == us_id).first()
+    if cusr.is_admin:
+        ans = {"users": []}
+        for user in db_sess.query(User):
+            ans["users"].append({"id": user.id, "login": user.login, "is_admin": user.is_admin})
+        db_sess.close()
+        return make_response(jsonify(ans), 200)
+    else:
+        return api_error("FORBIDDEN", "Недостаточно прав для выполнения операции", d, f"/api/v1/users/get", 403)
+#    except Exception:
+#        return api_error("UNAUTHORIZED", "Токен отсутствует или невалиден", d, "/api/v1/users/get", 401)

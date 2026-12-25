@@ -13,6 +13,7 @@ class User(SqlAlchemyBase, SerializerMixin):
 
     id = sqlalchemy.Column(sqlalchemy.Integer, primary_key=True, unique=True, nullable=False)
     login = sqlalchemy.Column(sqlalchemy.String, nullable=False)
+    is_admin = sqlalchemy.Column(sqlalchemy.Boolean, nullable=False, default=False)
     hashed_password = sqlalchemy.Column(sqlalchemy.String, nullable=True)
     date = sqlalchemy.Column(sqlalchemy.DateTime, default=d)
     updated = sqlalchemy.Column(sqlalchemy.DateTime, default=d)
