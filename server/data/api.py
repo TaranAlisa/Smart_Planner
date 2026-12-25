@@ -97,6 +97,13 @@ def create_user(json, data, outputtoken=True):
         return api_error("BAD_REQUEST", "Невалидный JSON", d, path, 400)
 
 
+def get_user_by_id(id):
+    db_sess = db_session.create_session()
+    user = db_sess.query(User).filter(User.id == id).first()
+    db_sess.close()
+    return {"id": user.id, "login": user.login, "is_admin": user.is_admin}
+
+
 @blueprint.route('/api/v1/ping')
 def ping():
     return make_response(jsonify({"status": "ok"}), 200)
@@ -158,19 +165,53 @@ def login():
 @blueprint.route('/api/v1/users/get')
 def get_all_users():
     d = datetime.now()
-#    try:
-    token = request.headers["Authorisation"]
-    data = jwt.decode(jwt=str(token), key=str(config), algorithms=["HS256", "RS256"])
-    us_id = int(data["sub"])
-    db_sess = db_session.create_session()
-    cusr = db_sess.query(User).filter(User.id == us_id).first()
-    if cusr.is_admin:
-        ans = {"users": []}
-        for user in db_sess.query(User):
-            ans["users"].append({"id": user.id, "login": user.login, "is_admin": user.is_admin})
-        db_sess.close()
-        return make_response(jsonify(ans), 200)
-    else:
-        return api_error("FORBIDDEN", "Недостаточно прав для выполнения операции", d, f"/api/v1/users/get", 403)
-#    except Exception:
-#        return api_error("UNAUTHORIZED", "Токен отсутствует или невалиден", d, "/api/v1/users/get", 401)
+    try:
+        token = request.headers["Authorisation"]
+        data = jwt.decode(jwt=str(token), key=str(config), algorithms=["HS256", "RS256"])
+        us_id = int(data["sub"])
+        db_sess = db_session.create_session()
+        cusr = db_sess.query(User).filter(User.id == us_id).first()
+        if cusr.is_admin:
+            ans = {"users": []}
+            for user in db_sess.query(User):
+                ans["users"].append({"id": user.id, "login": user.login, "is_admin": user.is_admin})
+            db_sess.close()
+            return make_response(jsonify(ans), 200)
+        else:
+            db_sess.close()
+            return api_error("FORBIDDEN", "Недостаточно прав для выполнения операции", d, f"/api/v1/users/get", 403)
+    except Exception:
+        return api_error("UNAUTHORIZED", "Токен отсутствует или невалиден", d, "/api/v1/users/get", 401)
+
+@blueprint.route('/api/v1/users/get/<int:id>')
+def get_user(id):
+    d = datetime.now()
+    try:
+        token = request.headers["Authorisation"]
+        data = jwt.decode(jwt=str(token), key=str(config), algorithms=["HS256", "RS256"])
+        us_id = int(data["sub"])
+        db_sess = db_session.create_session()
+        cusr = db_sess.query(User).filter(User.id == us_id).first()
+        if cusr.is_admin:
+            db_sess.close()
+            return make_response(jsonify(get_user_by_id(id)), 200)
+        else:
+            db_sess.close()
+            return api_error("FORBIDDEN", "Недостаточно прав для выполнения операции", d, f"/api/v1/users/get", 403)
+    except Exception:
+        return api_error("UNAUTHORIZED", "Токен отсутствует или невалиден", d, "/api/v1/users/get", 401)
+
+@blueprint.route('/api/v1/users/me')
+def get_me():
+    d = datetime.now()
+    try:
+        token = request.headers["Authorisation"]
+        data = jwt.decode(jwt=str(token), key=str(config), algorithms=["HS256", "RS256"])
+        us_id = int(data["sub"])
+        return make_response(jsonify(get_user_by_id(us_id)), 200)
+    except Exception:
+        return api_error("UNAUTHORIZED", "Токен отсутствует или невалиден", d, "/api/v1/users/get", 401)
+
+@blueprint.route('/api/v1/users/change/<int:id>')
+def change(id):
+    pass
