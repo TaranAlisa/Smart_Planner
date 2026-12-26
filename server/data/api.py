@@ -29,7 +29,7 @@ def generate_token(id):
     return jwt.encode(payload=payload, key=config, algorithm='HS256')
 
 
-def create_user(json, data, outputtoken=True):
+def create_user(json, data):
     j = json
     d = data
     path = "/api/v1/auth/register"
@@ -75,23 +75,15 @@ def create_user(json, data, outputtoken=True):
         db_sess.add(user)
         db_sess.commit()
         db_sess.close()
-        if outputtoken:
-            return make_response(jsonify({
-                "accessToken": generate_token(user.id),
-                "user": {
-                    "id": f"{user.id}",
-                    "login": user.login,
-                    "createdAt": f"{d.date()}T{d.hour}:{d.minute}:{d.second}Z",
-                    "updatedAt": f"{d.date()}T{d.hour}:{d.minute}:{d.second}Z"
-                }
-            }), 201)
-        else:
-            return make_response(jsonify({
+        return make_response(jsonify({
+            "accessToken": generate_token(user.id),
+            "user": {
                 "id": f"{user.id}",
                 "login": user.login,
                 "createdAt": f"{d.date()}T{d.hour}:{d.minute}:{d.second}Z",
                 "updatedAt": f"{d.date()}T{d.hour}:{d.minute}:{d.second}Z"
-            }), 201)
+            }
+        }), 201)
 
     except Exception:
         return api_error("BAD_REQUEST", "Невалидный JSON", d, path, 400)
@@ -102,6 +94,52 @@ def get_user_by_id(id):
     user = db_sess.query(User).filter(User.id == id).first()
     db_sess.close()
     return {"id": user.id, "login": user.login, "is_admin": user.is_admin}
+
+
+def change_user(id, j, data, path):
+    db_sess = db_session.create_session()
+    user = db_sess.query(User).filter(User.id == id).first()
+    if "login" in j.keys():
+        user_login = j["login"]
+        if not isinstance(user_login, str):
+            return api_error("VALIDATION_FAILED", "Некоторые поля не прошли валидацию", data, path, 422)
+        if len(user_login) < 2 or len(user_login) > 200:
+            db_sess.close()
+            return api_error("VALIDATION_FAILED", "Некоторые поля не прошли валидацию", data, path, 422)
+        luser = db_sess.query(User).filter(User.login == user_login).first()
+        if luser:
+            db_sess.close()
+            return api_error("LOGIN_ALREADY_EXISTS", "Пользователь с таким логином уже существует", data, path, 409)
+        user.login = user_login
+    if "password" in j.keys():
+        user_password = j["password"]
+        if not isinstance(user_password, str):
+            return api_error("VALIDATION_FAILED", "Некоторые поля не прошли валидацию", data, path, 422)
+        r = 0
+        r1 = 0
+        r2 = 0
+        if len(user_password) < 8 or len(user_password) > 72:
+            r = 1
+        for s in str(user_password):
+            if r1 and r2:
+                break
+            if s.isalpha():
+                r1 = 1
+            if s in "0123456789":
+                r2 = 1
+        if r1 == 0 or r2 == 0 or r:
+            db_sess.close()
+            return api_error("VALIDATION_FAILED", "Некоторые поля не прошли валидацию", data, path, 422)
+        user.set_password(user_password)
+    if "is_admin" in j.keys():
+        user_is_admin = j["is_admin"]
+        if not isinstance(user_is_admin, bool):
+            return api_error("VALIDATION_FAILED", "Некоторые поля не прошли валидацию", data, path, 422)
+        user.is_admin = user_is_admin
+    db_sess.commit()
+    ans = {"id": user.id, "login": user.login, "is_admin": user.is_admin}
+    db_sess.close()
+    return make_response(jsonify(ans), 201)
 
 
 @blueprint.route('/api/v1/ping')
@@ -183,6 +221,7 @@ def get_all_users():
     except Exception:
         return api_error("UNAUTHORIZED", "Токен отсутствует или невалиден", d, "/api/v1/users/get", 401)
 
+
 @blueprint.route('/api/v1/users/get/<int:id>')
 def get_user(id):
     d = datetime.now()
@@ -201,7 +240,8 @@ def get_user(id):
     except Exception:
         return api_error("UNAUTHORIZED", "Токен отсутствует или невалиден", d, "/api/v1/users/get", 401)
 
-@blueprint.route('/api/v1/users/me')
+
+@blueprint.route('/api/v1/users/me', methods=["GET"])
 def get_me():
     d = datetime.now()
     try:
@@ -210,8 +250,51 @@ def get_me():
         us_id = int(data["sub"])
         return make_response(jsonify(get_user_by_id(us_id)), 200)
     except Exception:
+        return api_error("UNAUTHORIZED", "Токен отсутствует или невалиден", d, "/api/v1/users/me", 401)
+
+
+@blueprint.route('/api/v1/users/me', methods=["PUT"])
+def update_me():
+    d = datetime.now()
+    try:
+        j = request.json
+    except Exception:
+        return api_error("BAD_REQUEST", "Невалидный JSON", d, "/api/v1/users/me", 400)
+    try:
+        token = request.headers["Authorisation"]
+        data = jwt.decode(jwt=str(token), key=str(config), algorithms=["HS256", "RS256"])
+        us_id = int(data["sub"])
+        t = {}
+        if "login" in j.keys():
+            t["login"] = j["login"]
+        if "password" in j.keys():
+            t["password"] = j["password"]
+        return change_user(us_id, t, d, "/api/v1/users/me")
+    except Exception:
         return api_error("UNAUTHORIZED", "Токен отсутствует или невалиден", d, "/api/v1/users/get", 401)
 
-@blueprint.route('/api/v1/users/change/<int:id>')
+
+@blueprint.route('/api/v1/users/change/<int:id>', methods=["PUT"])
 def change(id):
-    pass
+    d = datetime.now()
+    try:
+        j = request.json
+    except Exception:
+        return api_error("BAD_REQUEST", "Невалидный JSON", d, "/api/v1/users/change", 400)
+    try:
+        token = request.headers["Authorisation"]
+        data = jwt.decode(jwt=str(token), key=str(config), algorithms=["HS256", "RS256"])
+        us_id = int(data["sub"])
+        db_sess = db_session.create_session()
+        cusr = db_sess.query(User).filter(User.id == us_id).first()
+        if cusr.is_admin:
+            cusr = db_sess.query(User).filter(User.id == id).first()
+            db_sess.close()
+            if not cusr:
+                return api_error("NOT_FOUND", "Пользователь не найден", d, f"/api/v1/users/change", 404)
+            return change_user(id, j, d, f"/api/v1/users/change")
+        else:
+            db_sess.close()
+            return api_error("FORBIDDEN", "Недостаточно прав для выполнения операции", d, f"/api/v1/users/change", 403)
+    except Exception:
+        return api_error("UNAUTHORIZED", "Токен отсутствует или невалиден", d, "/api/v1/users/change", 401)
