@@ -11,7 +11,8 @@ class User(SqlAlchemyBase, SerializerMixin):
     __tablename__ = 'users'
     d = datetime.datetime.now()
 
-    id = sqlalchemy.Column(sqlalchemy.Integer, primary_key=True, unique=True, nullable=False)
+    id = sqlalchemy.Column(sqlalchemy.UUID(as_uuid=True), primary_key=True, unique=True, nullable=False,
+                           default=uuid.uuid4)
     login = sqlalchemy.Column(sqlalchemy.String, nullable=False)
     is_admin = sqlalchemy.Column(sqlalchemy.Boolean, nullable=False, default=False)
     hashed_password = sqlalchemy.Column(sqlalchemy.String, nullable=True)

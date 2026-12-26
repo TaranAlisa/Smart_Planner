@@ -89,16 +89,26 @@ def create_user(json, data):
         return api_error("BAD_REQUEST", "Невалидный JSON", d, path, 400)
 
 
-def get_user_by_id(id):
+def get_user_by_id(id, path, data):
     db_sess = db_session.create_session()
-    user = db_sess.query(User).filter(User.id == id).first()
+    users = []
+    for x in list(db_sess.query(User)):
+        if str(x.id) == id:
+            users.append(x)
+    if not users:
+        return api_error("NOT_FOUND", "Пользователь не найден", data, path, 404)
+    user = users[0]
     db_sess.close()
-    return {"id": user.id, "login": user.login, "is_admin": user.is_admin}
+    return make_response(jsonify({"id": user.id, "login": user.login, "is_admin": user.is_admin}), 200)
 
 
 def change_user(id, j, data, path):
     db_sess = db_session.create_session()
-    user = db_sess.query(User).filter(User.id == id).first()
+    users = []
+    for x in list(db_sess.query(User)):
+        if str(x.id) == id:
+            users.append(x)
+    user = users[0]
     if "login" in j.keys():
         user_login = j["login"]
         if not isinstance(user_login, str):
@@ -206,9 +216,13 @@ def get_all_users():
     try:
         token = request.headers["Authorisation"]
         data = jwt.decode(jwt=str(token), key=str(config), algorithms=["HS256", "RS256"])
-        us_id = int(data["sub"])
+        us_id = str(data["sub"])
         db_sess = db_session.create_session()
-        cusr = db_sess.query(User).filter(User.id == us_id).first()
+        users = []
+        for x in list(db_sess.query(User)):
+            if str(x.id) == us_id:
+                users.append(x)
+        cusr = users[0]
         if cusr.is_admin:
             ans = {"users": []}
             for user in db_sess.query(User):
@@ -222,18 +236,22 @@ def get_all_users():
         return api_error("UNAUTHORIZED", "Токен отсутствует или невалиден", d, "/api/v1/users/get", 401)
 
 
-@blueprint.route('/api/v1/users/get/<int:id>')
+@blueprint.route('/api/v1/users/get/<string:id>')
 def get_user(id):
     d = datetime.now()
     try:
         token = request.headers["Authorisation"]
         data = jwt.decode(jwt=str(token), key=str(config), algorithms=["HS256", "RS256"])
-        us_id = int(data["sub"])
+        us_id = str(data["sub"])
         db_sess = db_session.create_session()
-        cusr = db_sess.query(User).filter(User.id == us_id).first()
+        users = []
+        for x in list(db_sess.query(User)):
+            if str(x.id) == us_id:
+                users.append(x)
+        cusr = users[0]
         if cusr.is_admin:
             db_sess.close()
-            return make_response(jsonify(get_user_by_id(id)), 200)
+            return get_user_by_id(id, "/api/v1/users/get", d)
         else:
             db_sess.close()
             return api_error("FORBIDDEN", "Недостаточно прав для выполнения операции", d, f"/api/v1/users/get", 403)
@@ -247,8 +265,8 @@ def get_me():
     try:
         token = request.headers["Authorisation"]
         data = jwt.decode(jwt=str(token), key=str(config), algorithms=["HS256", "RS256"])
-        us_id = int(data["sub"])
-        return make_response(jsonify(get_user_by_id(us_id)), 200)
+        us_id = str(data["sub"])
+        return get_user_by_id(us_id, "api/v1/users/me", d)
     except Exception:
         return api_error("UNAUTHORIZED", "Токен отсутствует или невалиден", d, "/api/v1/users/me", 401)
 
@@ -263,7 +281,7 @@ def update_me():
     try:
         token = request.headers["Authorisation"]
         data = jwt.decode(jwt=str(token), key=str(config), algorithms=["HS256", "RS256"])
-        us_id = int(data["sub"])
+        us_id = str(data["sub"])
         t = {}
         if "login" in j.keys():
             t["login"] = j["login"]
@@ -274,7 +292,7 @@ def update_me():
         return api_error("UNAUTHORIZED", "Токен отсутствует или невалиден", d, "/api/v1/users/get", 401)
 
 
-@blueprint.route('/api/v1/users/change/<int:id>', methods=["PUT"])
+@blueprint.route('/api/v1/users/change/<string:id>', methods=["PUT"])
 def change(id):
     d = datetime.now()
     try:
@@ -284,9 +302,13 @@ def change(id):
     try:
         token = request.headers["Authorisation"]
         data = jwt.decode(jwt=str(token), key=str(config), algorithms=["HS256", "RS256"])
-        us_id = int(data["sub"])
+        us_id = str(data["sub"])
         db_sess = db_session.create_session()
-        cusr = db_sess.query(User).filter(User.id == us_id).first()
+        users = []
+        for x in list(db_sess.query(User)):
+            if str(x.id) == us_id:
+                users.append(x)
+        cusr = users[0]
         if cusr.is_admin:
             cusr = db_sess.query(User).filter(User.id == id).first()
             db_sess.close()
