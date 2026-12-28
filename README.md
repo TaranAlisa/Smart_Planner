@@ -1,11 +1,9 @@
 # 📅 Smart Planner (Умный планировщик)
 
-**Smart Planner** — это десктопное приложение для удобного планирования семейного расписания и контроля регулярных бытовых дел. Проект написан на Python с использованием современного графического фреймворка PyQt6.
+**Smart Planner** — это мобильное приложение для удобного планирования семейного расписания и контроля регулярных бытовых дел. Проект написан на Python с использованием современного графического фреймворка PyQt6.
 
 ![Python](https://img.shields.io/badge/Python-3.9+-blue.svg)
 ![PyQt6](https://img.shields.io/badge/PyQt6-6.11-green.svg)
-![SQLite](https://img.shields.io/badge/SQLite-3-lightgrey.svg)
-![License](https://img.shields.io/badge/License-MIT-purple.svg)
 
 ---
 
