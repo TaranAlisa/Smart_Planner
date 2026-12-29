@@ -16,6 +16,7 @@ class User(SqlAlchemyBase, SerializerMixin):
     login = sqlalchemy.Column(sqlalchemy.String, nullable=False)
     is_admin = sqlalchemy.Column(sqlalchemy.Boolean, nullable=False, default=False)
     hashed_password = sqlalchemy.Column(sqlalchemy.String, nullable=True)
+    color = sqlalchemy.Column(sqlalchemy.String(10), default="#000000")
     date = sqlalchemy.Column(sqlalchemy.DateTime, default=d)
     updated = sqlalchemy.Column(sqlalchemy.DateTime, default=d)
     # transactions = orm.relationship("Transactions", back_populates='user')
