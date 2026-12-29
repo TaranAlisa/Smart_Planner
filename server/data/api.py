@@ -5,6 +5,8 @@ from datetime import datetime, timezone, timedelta
 from flask import request, make_response, jsonify
 from . import db_session
 from .users import User
+from .groups import Group
+from .group_members import GroupMember
 from .errors import api_error
 import uuid
 from dotenv import load_dotenv
@@ -320,3 +322,77 @@ def change(id):
             return api_error("FORBIDDEN", "Недостаточно прав для выполнения операции", d, f"/api/v1/users/change", 403)
     except Exception:
         return api_error("UNAUTHORIZED", "Токен отсутствует или невалиден", d, "/api/v1/users/change", 401)
+
+
+@blueprint.route('/api/v1/groups/create', methods=["POST"])
+def create_group():
+    d = datetime.now()
+    try:
+        j = request.json
+    except Exception:
+        return api_error("BAD_REQUEST", "Невалидный JSON", d, "/api/v1/users/change", 400)
+    try:
+        token = request.headers["Authorisation"]
+        data = jwt.decode(jwt=str(token), key=str(config), algorithms=["HS256", "RS256"])
+        us_id = str(data["sub"])
+        if "name" not in j.keys():
+            return api_error("VALIDATION_FAILED", "Некоторые поля не прошли валидацию", d, "/api/v1/auth/login", 422)
+        if not isinstance(j["name"], str):
+            return api_error("VALIDATION_FAILED", "Некоторые поля не прошли валидацию", d, "/api/v1/auth/login", 422)
+        if not (3 < len(j["name"]) < 70):
+            return api_error("VALIDATION_FAILED", "Некоторые поля не прошли валидацию", d, "/api/v1/auth/login", 422)
+        db_sess = db_session.create_session()
+        group = Group()
+        group.name = j["name"]
+        users = []
+        for x in list(db_sess.query(User)):
+            if str(x.id) == us_id:
+                users.append(x)
+        cusr = users[0]
+        group.owner = cusr
+        member = GroupMember()
+        member.user = cusr
+        member.local_id = 0
+        group.members.append(member)
+        db_sess.add(group)
+        db_sess.commit()
+        db_sess.refresh(group)
+        name = cusr.login
+        db_sess.close()
+        return make_response(jsonify({
+            "group": {
+                "id": f"{group.id}",
+                "name": group.name,
+                "owner": name,
+                "createdAt": f"{d.date()}T{d.hour}:{d.minute}:{d.second}Z",
+                "updatedAt": f"{d.date()}T{d.hour}:{d.minute}:{d.second}Z"
+            }
+        }), 201)
+    except Exception:
+        return api_error("UNAUTHORIZED", "Токен отсутствует или невалиден", d, "/api/v1/users/change", 401)
+
+
+@blueprint.route('/api/v1/groups/get')
+def get_groups():
+    d = datetime.now()
+    try:
+        token = request.headers["Authorisation"]
+        data = jwt.decode(jwt=str(token), key=str(config), algorithms=["HS256", "RS256"])
+        us_id = str(data["sub"])
+        db_sess = db_session.create_session()
+        users = []
+        for x in list(db_sess.query(User)):
+            if str(x.id) == us_id:
+                users.append(x)
+        cusr = users[0]
+        ans = []
+        for x in cusr.memberships:
+            g = x.group
+            members = []
+            for y in g.members:
+                members.append(y.user.login)
+            ans.append({"name": g.name, "owner": cusr.login, "members": members, "created": str(g.date), "updated": str(g.updated)})
+        db_sess.close()
+        return make_response(jsonify({"ans": ans}), 200)
+    except Exception:
+        return api_error("UNAUTHORIZED", "Токен отсутствует или невалиден", d, "/api/v1/users/get", 401)

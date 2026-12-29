@@ -16,9 +16,15 @@ class User(SqlAlchemyBase, SerializerMixin):
     login = sqlalchemy.Column(sqlalchemy.String, nullable=False)
     is_admin = sqlalchemy.Column(sqlalchemy.Boolean, nullable=False, default=False)
     hashed_password = sqlalchemy.Column(sqlalchemy.String, nullable=True)
-    date = sqlalchemy.Column(sqlalchemy.DateTime, default=d)
-    updated = sqlalchemy.Column(sqlalchemy.DateTime, default=d)
-    # transactions = orm.relationship("Transactions", back_populates='user')
+    date = sqlalchemy.Column(sqlalchemy.DateTime, default=datetime.datetime.now)
+    updated = sqlalchemy.Column(sqlalchemy.DateTime, default=datetime.datetime.now,
+                                onupdate=datetime.datetime.now)
+    memberships = orm.relationship(
+        'GroupMember', back_populates='user', cascade='all, delete-orphan'
+    )
+    owned_groups = orm.relationship(
+        'Group', back_populates='owner', cascade='all, delete-orphan'
+    )
 
     def set_password(self, password):
         self.hashed_password = generate_password_hash(password)
