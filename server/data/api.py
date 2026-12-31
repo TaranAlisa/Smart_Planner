@@ -353,6 +353,7 @@ def create_group():
         member = GroupMember()
         member.user = cusr
         member.local_id = 0
+        member.can_add_users = True
         group.members.append(member)
         db_sess.add(group)
         db_sess.commit()
@@ -391,8 +392,65 @@ def get_groups():
             members = []
             for y in g.members:
                 members.append(y.user.login)
-            ans.append({"name": g.name, "owner": cusr.login, "members": members, "created": str(g.date), "updated": str(g.updated)})
+            ans.append({"name": g.name, "owner": cusr.login, "members": members, "created": str(g.date), "updated": str(g.updated), "id": str(g.id)})
         db_sess.close()
         return make_response(jsonify({"ans": ans}), 200)
     except Exception:
         return api_error("UNAUTHORIZED", "Токен отсутствует или невалиден", d, "/api/v1/users/get", 401)
+
+@blueprint.route('/api/v1/groups/add_users', methods=["PUT"])
+def add_users():
+    d = datetime.now()
+    try:
+        j = request.json
+    except Exception:
+        return api_error("BAD_REQUEST", "Невалидный JSON", d, "/api/v1/users/change", 400)
+#    try:
+    token = request.headers["Authorisation"]
+    data = jwt.decode(jwt=str(token), key=str(config), algorithms=["HS256", "RS256"])
+    us_id = str(data["sub"])
+    if "users" not in j.keys() or "group" not in j.keys():
+        return api_error("VALIDATION_FAILED", "Некоторые поля не прошли валидацию", d, "/api/v1/auth/login", 422)
+    db_sess = db_session.create_session()
+    group = None
+    for x in list(db_sess.query(Group)):
+        if str(x.id) == j["group"]:
+            group = x
+            break
+    if not group:
+        return api_error("NOT_FOUND", "Группа не найдена", d, "/api/v1/groups/add_users", 404)
+    users = []
+    for x in list(db_sess.query(User)):
+        if str(x.id) == us_id:
+            users.append(x)
+            break
+    cusr = users[0]
+    member = db_sess.query(GroupMember).filter(GroupMember.user == cusr, GroupMember.group == group).first()
+    if not member:
+        return api_error("FORBIDDEN", "Недостаточно прав для выполнения операции", d, f"/api/v1/users/get", 403)
+    if not member.can_add_users:
+        return api_error("FORBIDDEN", "Недостаточно прав для выполнения операции", d, f"/api/v1/users/get", 403)
+    for x in j["users"]:
+        if not isinstance(x, str):
+            return api_error("VALIDATION_FAILED", "Некоторые поля не прошли валидацию", d, "/api/v1/auth/login",
+                             422)
+        us = db_sess.query(User).filter(User.login == x).first()
+        if not us:
+            return api_error("NOT_FOUND", "Пользователь не найден", d, "/api/v1/groups/add_users", 404)
+        t = db_sess.query(GroupMember).filter(GroupMember.group == group, GroupMember.user == us).first()
+        if t:
+            return api_error("CONFLICT", "Пользователь уже состоит в группе", d, "/api/v1/groups/add_users", 409)
+        member = GroupMember()
+        member.user = us
+        group.members.append(member)
+    db_sess.commit()
+    db_sess.refresh(group)
+    members = []
+    for y in group.members:
+        members.append(y.user.login)
+    ans = {"name": group.name, "owner": group.owner.login, "members": members, "created": str(group.date),
+                "updated": str(group.updated)}
+    db_sess.close()
+    return make_response(jsonify(ans), 201)
+#    except Exception:
+#        return api_error("UNAUTHORIZED", "Токен отсутствует или невалиден", d, "/api/v1/users/change", 401)

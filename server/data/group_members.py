@@ -27,7 +27,8 @@ class GroupMember(SqlAlchemyBase, SerializerMixin):
     )
     local_id = sqlalchemy.Column(sqlalchemy.Integer, nullable=False, default=1000)
     joined_at = sqlalchemy.Column(sqlalchemy.DateTime, default=datetime.datetime.now)
-
+    can_add_users = sqlalchemy.Column(sqlalchemy.Boolean, nullable=False, default=False)
+    can_add_events = sqlalchemy.Column(sqlalchemy.Boolean, nullable=False, default=True)
     group = orm.relationship('Group', back_populates='members')
     user = orm.relationship('User')
 
